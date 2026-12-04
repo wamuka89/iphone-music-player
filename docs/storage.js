@@ -51,6 +51,8 @@ async function write(stores, work) {
 
 const partRange = (id) => IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER]);
 
+export function hasActiveImports() { return activeImports.size > 0; }
+
 export async function listLibrary() {
   const db = await openDatabase();
   const tx = db.transaction(['tracks', 'playlists']);

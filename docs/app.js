@@ -4,6 +4,7 @@ import { ask, askName } from './dialog.js';
 import { ScreenAwake } from './wake-lock.js';
 import { StationClient } from './transfer.js';
 import { Player } from './player.js';
+import { watchForUpdates } from './app-update.js';
 import { CutEditor, readAudioDuration, waveformFor } from './editor.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,6 +41,7 @@ let gap = '10-20';
 let resultRequest = 0;
 let reportTimer;
 let localAwake = 0;
+let choosingFiles = false;
 let receiveAwake = false;
 const selected = new Set();
 const transfers = new Map();
@@ -846,10 +848,15 @@ $('paste-url').onclick = async () => {
   catch { $('search-status').textContent = '入力欄を長押しして URL を貼り付けてください。'; }
   $('youtube-query').focus();
 };
-$('import-button').onclick = () => $('import-files').click();
+$('import-button').onclick = () => {
+  choosingFiles = true;
+  $('import-files').click();
+};
+$('import-files').oncancel = () => { choosingFiles = false; };
 $('import-files').onchange = () => {
   const files = [...$('import-files').files];
   $('import-files').value = '';
+  choosingFiles = false;
   if (files.length) void importFiles(files).catch(report);
 };
 $('skip-duplicates').checked = preferences.skipDuplicates;
@@ -872,7 +879,10 @@ for (const id of ['player', 'cut']) {
 window.addEventListener('hashchange', () => { void route().catch(report); });
 window.addEventListener('popstate', () => { void route().catch(report); });
 navigator.storage?.persist?.().catch((error) => log(error.message));
-navigator.serviceWorker?.register('./sw.js').catch((error) => log(error.message));
+watchForUpdates(() => (
+  player.playing || player.loading || activeView === 'cut' ||
+  choosingFiles || localAwake > 0 || client.receiving || storage.hasActiveImports() || client.pairing
+), log);
 
 async function init() {
   await refreshLibrary();

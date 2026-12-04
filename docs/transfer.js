@@ -180,6 +180,8 @@ export class StationClient {
     this.publish();
   }
 
+  get receiving() { return !!this.receiver.file; }
+
   publish(message = this.message) {
     this.message = message;
     this.state({ registered: this.registration, connected: this.ready, message: message || '' });

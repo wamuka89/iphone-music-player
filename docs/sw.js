@@ -1,8 +1,8 @@
-const cacheName = 'ivm-v2';
+const cacheName = 'ivm-v3';
 const scope = self.registration.scope;
 const index = new URL('./index.html', scope).href;
 const assets = new Set([
-  './index.html', './style.css', './app.js', './storage.js', './dialog.js', './player.js', './cuts.js', './editor.js',
+  './index.html', './style.css', './app.js', './app-update.js', './storage.js', './dialog.js', './player.js', './cuts.js', './editor.js',
   './wire.js', './transfer.js', './wake-lock.js', './wake-lock.mp4', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './vendor/peerjs.min.js', './vendor/peerjs.LICENSE',
 ].map((file) => new URL(file, scope).href));
