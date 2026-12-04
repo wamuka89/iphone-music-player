@@ -287,7 +287,7 @@ export class StationClient {
       if (!/^ivm-station-[A-Za-z0-9]{22}$/.test(message.id) || !/^[A-Za-z0-9_-]{43}$/.test(message.token)) {
         throw new Error('登録情報を確認できませんでした。');
       }
-      this.provisional = { id: message.id, token: message.token, name: String(message.name || '音楽ステーション').slice(0, 80) };
+      this.provisional = { id: message.id, token: message.token, name: String(message.name || 'iPhoneステーション').slice(0, 80) };
       sessionStorage.setItem(STATION_KEY + ':pending', JSON.stringify(this.provisional));
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.stop('パソコンの登録確認を受け取れませんでした。'), CONNECTION_TIMEOUT);
@@ -315,7 +315,7 @@ export class StationClient {
       this.retryDelay = 2000;
       this.ready = true;
       this.publish('パソコンに接続中');
-      this.log('音楽ステーションに接続しました。');
+      this.log('iPhoneステーションに接続しました。');
       await wire.send({ kind: 'ready' });
       this.heartbeat = setInterval(() => {
         if (Date.now() - this.lastPacket > 16_000) { this.stop(OFFLINE, true); return; }

@@ -621,7 +621,7 @@ function renderTime(position, duration, raw) {
 function renderConnection() {
   $('pair-form').hidden = !!registered;
   $('youtube-tools').hidden = !registered;
-  $('connection').textContent = connectionMessage || (registered ? 'パソコンに接続中…' : '音楽ステーションを登録してください。');
+  $('connection').textContent = connectionMessage || (registered ? 'パソコンに接続中…' : 'iPhoneステーションを登録してください。');
   $('connection').dataset.connected = String(!!connected);
   for (const control of document.querySelectorAll('#youtube-tools form button')) control.disabled = !connected;
   $('station-gap').disabled = !connected;
