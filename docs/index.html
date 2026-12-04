@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>音楽プレイヤー</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="icon-library" viewBox="0 0 24 24"><path d="M3 6v12M8 4v16m5-15 6-2v17l-6 1z"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h3m4 0h9"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></symbol>
+    <symbol id="icon-note" viewBox="0 0 24 24"><path d="M9 17V5l12-3v12M9 8l12-3"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="14.5" rx="3" ry="2.5"/></symbol>
+    <symbol id="icon-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h12"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4.7a1 1 0 0 1 1.5-.9l11.5 7.3a1 1 0 0 1 0 1.7L8.5 20.2a1 1 0 0 1-1.5-.9z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M9 5v14m6-14v14"/></symbol>
+    <symbol id="icon-next" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M4 5.5a1 1 0 0 1 1.5-.8L16 12 5.5 19.3a1 1 0 0 1-1.5-.8z"/><path stroke-width="2.8" d="M18 6v12"/></symbol>
+    <symbol id="icon-previous" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M20 5.5a1 1 0 0 0-1.5-.8L8 12l10.5 7.3a1 1 0 0 0 1.5-.8z"/><path stroke-width="2.8" d="M6 6v12"/></symbol>
+    <symbol id="icon-shuffle" viewBox="0 0 24 24"><path d="M3 6h2c5 0 6 12 11 12h4m-3-3 3 3-3 3M3 18h2c2 0 3-2 4-4m4-4c1-2 2-4 4-4h3m-3-3 3 3-3 3"/></symbol>
+    <symbol id="icon-repeat" viewBox="0 0 24 24"><path d="M18 3l3 3-3 3m3-3H7a4 4 0 0 0-4 4v1m3 10-3-3 3-3m-3 3h14a4 4 0 0 0 4-4v-1"/></symbol>
+    <symbol id="icon-drag" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  </svg>
+  <main class="shell">
+    <p id="startup-status" class="status" role="status">ライブラリを読み込んでいます…</p>
+    <section id="library-view" hidden>
+      <a id="library-back" href="#library" class="back" hidden>‹ ライブラリ</a>
+      <header class="page-title"><h1 id="library-title">ライブラリ</h1><div id="library-actions" class="toolbar"></div></header>
+      <div id="library-tabs" class="segments" aria-label="ライブラリの表示">
+        <button type="button" data-library="artists">アーティスト</button><button type="button" data-library="songs">曲</button><button type="button" data-library="playlists">プレイリスト</button>
+      </div>
+      <label class="search-field" id="library-search-field">
+        <svg aria-hidden="true"><use href="#icon-search"/></svg>
+        <input type="search" id="library-search" placeholder="曲名・アーティスト・アルバム" aria-label="ライブラリを検索">
+      </label>
+      <div id="library-tools" class="toolbar"></div>
+      <div id="selection-tools" class="toolbar" hidden></div>
+      <ul id="library-list" class="group"></ul>
+      <div id="library-empty" class="empty" hidden></div>
+    </section>
+    <section id="discover-view" hidden>
+      <header class="page-title"><h1>探す</h1></header>
+      <p id="connection" class="connection" role="status"></p>
+      <form id="pair-form" class="group padded">
+        <label class="field">パソコンの音楽ステーションの番号
+          <input type="text" id="pair-code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="one-time-code" placeholder="000000" required>
+        </label>
+        <label class="field">この端末の名前<input type="text" id="device-name" value="iPhone" maxlength="80" required></label>
+        <button class="primary" type="submit">ペアリング</button>
+      </form>
+      <section id="youtube-tools" class="section" hidden>
+        <h2>YouTube</h2>
+        <div class="group padded">
+          <form id="search-form" class="form-actions">
+            <input type="search" id="youtube-query" aria-label="YouTubeのキーワードまたはURL" placeholder="キーワードまたはYouTubeのURL" required>
+            <button id="paste-url" type="button">貼り付け</button>
+            <button class="primary" type="submit">検索</button>
+          </form>
+        </div>
+        <p id="search-status" class="status" role="status"></p>
+        <div id="result-actions" class="toolbar"></div>
+        <ul id="search-results" class="group"></ul>
+      </section>
+      <section class="section">
+        <h2>この端末</h2>
+        <button id="import-button" class="group row" type="button"><svg aria-hidden="true"><use href="#icon-plus"/></svg>ファイルから追加</button>
+        <input id="import-files" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus,.aiff,.caf" multiple hidden>
+        <p id="import-status" class="status" role="status"></p>
+      </section>
+      <section class="section">
+        <h2>取得状況</h2>
+        <ul id="jobs" class="group"></ul>
+        <p class="note">アプリを閉じてもパソコンでの取得は続きます。次に接続したときに未送信の曲が届きます。</p>
+      </section>
+      <section id="pending-section" class="section" hidden><h2>途中の取り込み</h2><ul id="pending-list" class="group"></ul></section>
+    </section>
+    <section id="settings-view" hidden>
+      <header class="page-title"><h1>設定</h1></header>
+      <section class="section"><h2>登録済みパソコン</h2><div id="registered" class="row group"></div></section>
+      <section class="section"><h2>使用容量</h2><p id="capacity" class="row group">容量を確認中…</p></section>
+      <section class="section">
+        <h2>取得</h2>
+        <div class="group">
+          <label class="row station-row">取得の間隔 <select id="station-gap" aria-label="取得の間隔">
+            <option value="0">間隔なし</option><option value="10-20">10〜20秒</option><option value="20-40">20〜40秒</option><option value="60-120">60〜120秒</option>
+          </select></label>
+          <label class="row check"><input id="skip-duplicates" type="checkbox">同じ曲は確認せずスキップ</label>
+        </div>
+      </section>
+      <details class="group diagnostics"><summary>デバッグログ</summary><pre id="debug-log"></pre></details>
+    </section>
+    <section id="player-view" class="player-view" hidden>
+      <a id="player-back" href="#library" class="back">‹ 戻る</a>
+      <div id="player-art" class="player-art"></div>
+      <div class="playing-title"><h1 id="playing-title"></h1><p id="playing-artist"></p></div>
+      <input type="range" id="seek" min="0" max="0" value="0" step="0.01" aria-label="再生位置">
+      <div class="time-digits"><span id="played-time">0:00</span><span id="remaining-time">−0:00</span></div>
+      <div class="transport">
+        <button id="shuffle" class="icon-button" type="button" aria-label="シャッフル"><svg aria-hidden="true"><use href="#icon-shuffle"/></svg></button>
+        <button id="previous" class="icon-button" type="button" aria-label="前へ"><svg aria-hidden="true"><use href="#icon-previous"/></svg></button>
+        <button id="play-toggle" class="icon-button play-toggle" type="button" aria-label="再生"></button>
+        <button id="next" class="icon-button" type="button" aria-label="次へ"><svg aria-hidden="true"><use href="#icon-next"/></svg></button>
+        <button id="repeat" class="icon-button" type="button" aria-label="リピート"><svg aria-hidden="true"><use href="#icon-repeat"/></svg><span id="repeat-one" hidden>1</span></button>
+      </div>
+      <section class="section">
+        <h2>再生待ち</h2>
+        <ul id="play-queue" class="group"></ul>
+        <p id="queue-empty" class="note">再生待ちの曲はありません。</p>
+      </section>
+    </section>
+    <section id="cut-view" hidden>
+      <a id="cut-back" class="back" href="#library">‹ 戻る</a>
+      <header class="page-title"><h1>カット編集</h1><button id="cut-save" class="primary" type="button">保存</button></header>
+      <div class="wave" aria-label="音声波形">
+        <canvas></canvas>
+        <span class="wave-handle" data-handle="start" aria-hidden="true"></span>
+        <span class="wave-handle" data-handle="end" aria-hidden="true"></span>
+      </div>
+      <div class="time-digits"><span id="cut-position"></span><span id="cut-length"></span></div>
+      <p id="wave-status" class="status" role="status"></p>
+      <div class="toolbar">
+        <button id="cut-zoom-out" type="button">縮小</button><button id="cut-zoom-in" type="button">拡大</button>
+        <input id="wave-scroll" type="range" min="0" max="0" step="0.01" aria-label="波形の表示位置">
+      </div>
+      <div class="toolbar">
+        <button id="cut-raw" class="action" type="button">元の音声を再生</button>
+        <button id="cut-preview" class="primary" type="button">仕上がりを再生</button>
+        <button id="cut-stop" type="button">停止</button>
+      </div>
+      <section class="section">
+        <h2>開始・終了位置</h2>
+        <div class="group padded">
+          <div class="toolbar cut-edge">
+            <button id="cut-start-here" type="button">ここから開始</button><output id="cut-start-value"></output>
+            <button data-cut-edge="start" data-delta="-0.1" aria-label="開始を0.1秒戻す" type="button">−0.1</button>
+            <button data-cut-edge="start" data-delta="0.1" aria-label="開始を0.1秒進める" type="button">＋0.1</button>
+          </div>
+          <div class="toolbar cut-edge">
+            <button id="cut-end-here" type="button">ここで終了</button><output id="cut-end-value"></output>
+            <button data-cut-edge="end" data-delta="-0.1" aria-label="終了を0.1秒戻す" type="button">−0.1</button>
+            <button data-cut-edge="end" data-delta="0.1" aria-label="終了を0.1秒進める" type="button">＋0.1</button>
+          </div>
+        </div>
+      </section>
+      <section class="section">
+        <h2>途中で飛ばす範囲</h2>
+        <div class="toolbar"><button id="cut-range-start" type="button">カット範囲の始め</button><button id="cut-range-end" type="button" disabled>カット範囲の終わり</button></div>
+        <ul id="cut-ranges" class="group"></ul>
+      </section>
+      <button id="cut-reset" type="button">元に戻す</button>
+    </section>
+    <p id="app-error" class="status error" role="alert" hidden></p>
+  </main>
+  <div id="bottom-bar" hidden>
+    <div id="mini-player" class="mini-player" hidden>
+      <button id="mini-open" class="row" type="button"><span id="mini-art"></span><span><strong id="mini-title"></strong><small id="mini-artist"></small></span></button>
+      <button id="mini-toggle" class="icon-button" type="button" aria-label="再生"></button>
+      <button id="mini-next" class="icon-button" type="button" aria-label="次へ"><svg aria-hidden="true"><use href="#icon-next"/></svg></button>
+    </div>
+    <nav id="tabs" class="tabs" aria-label="メイン">
+      <a href="#library"><svg aria-hidden="true"><use href="#icon-library"/></svg>ライブラリ</a>
+      <a href="#discover"><svg aria-hidden="true"><use href="#icon-search"/></svg>探す</a>
+      <a href="#settings"><svg aria-hidden="true"><use href="#icon-settings"/></svg>設定</a>
+    </nav>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description">
+    <form method="dialog"><h2 id="dialog-title"></h2><p id="dialog-description" hidden></p><div id="dialog-field"></div><div id="dialog-actions"></div></form>
+  </dialog>
+  <audio id="audio" preload="metadata" playsinline hidden></audio>
+  <video id="wake-video" class="wake-video" aria-hidden="true" tabindex="-1" playsinline muted loop preload="none"></video>
+</body>
+</html>
