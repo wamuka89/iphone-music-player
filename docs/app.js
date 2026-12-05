@@ -36,6 +36,7 @@ let results = null;
 let resultSelection = new Set();
 let connected;
 let registered;
+let replaced;
 let connectionMessage = '';
 let gap = '10-20';
 let resultRequest = 0;
@@ -146,7 +147,7 @@ const editor = new CutEditor($('cut-view'), {
 });
 const client = new StationClient({
   state(update) {
-    ({ registered, connected, message: connectionMessage } = update);
+    ({ registered, connected, replaced, message: connectionMessage } = update);
     if (!connected) transfers.clear();
     renderConnection();
     renderJobs();
@@ -625,6 +626,7 @@ function renderConnection() {
   $('youtube-tools').hidden = !registered;
   $('connection').textContent = connectionMessage || (registered ? 'パソコンに接続中…' : 'iPhoneステーションを登録してください。');
   $('connection').dataset.connected = String(!!connected);
+  $('station-reconnect').hidden = !replaced;
   for (const control of document.querySelectorAll('#youtube-tools form button')) control.disabled = !connected;
   $('station-gap').disabled = !connected;
   const setting = $('registered');
@@ -641,6 +643,8 @@ function renderConnection() {
     }));
   }
 }
+
+$('station-reconnect').onclick = () => client.reconnectHere();
 
 function capacityText(value) {
   if (!Number.isFinite(value)) return '不明';
