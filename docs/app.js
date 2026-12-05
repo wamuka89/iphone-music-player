@@ -119,22 +119,30 @@ function showPlaybackStatus(message) {
 const awake = new ScreenAwake($('wake-video'), log);
 const keepAwake = () => awake.setActive(localAwake > 0 || receiveAwake);
 
-function artworkUrl(track) {
-  if (!track?.artwork) return '';
-  if (!covers.has(track.id)) covers.set(track.id, URL.createObjectURL(track.artwork));
-  return covers.get(track.id);
+function artworkUrl(id) {
+  if (!covers.has(id)) {
+    const cover = storage.loadArtwork(id).then((blob) => blob ? URL.createObjectURL(blob) : '').catch(() => {
+      if (covers.get(id) === cover) covers.delete(id);
+      return '';
+    });
+    covers.set(id, cover);
+  }
+  return covers.get(id);
 }
 
 function artwork(track) {
   const frame = el('span', '', 'artwork');
-  const src = artworkUrl(track);
-  if (!src) frame.append(icon('note'));
-  else {
-    const image = el('img');
-    image.src = src;
-    image.alt = '';
-    image.draggable = false;
-    frame.append(image);
+  frame.append(icon('note'));
+  if (track) {
+    const cover = artworkUrl(track.id);
+    void cover.then((src) => {
+      if (!src || covers.get(track.id) !== cover) return;
+      const image = el('img');
+      image.src = src;
+      image.alt = '';
+      image.draggable = false;
+      frame.replaceChildren(image);
+    });
   }
   return frame;
 }
@@ -201,8 +209,11 @@ async function refreshLibrary() {
   if (revision !== libraryVersion) return;
   ({ tracks, playlists, pending } = library);
   byId = new Map(tracks.map((track) => [track.id, track]));
-  for (const [id, url] of covers) {
-    if (!byId.has(id)) { URL.revokeObjectURL(url); covers.delete(id); }
+  for (const [id, cover] of covers) {
+    if (!byId.has(id)) {
+      covers.delete(id);
+      void cover.then((url) => { if (url) URL.revokeObjectURL(url); });
+    }
   }
   renderLibrary();
   renderPending();
@@ -935,6 +946,7 @@ watchForUpdates(() => (
 
 async function init() {
   await refreshLibrary();
+  void storage.migrateArtwork(log).catch((error) => log(storage.errorMessage(error)));
   initialized = true;
   $('startup-status').hidden = true;
   await player.restore();

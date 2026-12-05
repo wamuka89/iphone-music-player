@@ -1,4 +1,4 @@
-import { loadTrack, readValue, saveValue, updateTrack } from './storage.js';
+import { loadArtwork, loadTrack, readValue, saveValue, updateTrack } from './storage.js';
 import { clamp, emptyCut, timeline, editedTime, sourceTime, playableTime } from './cuts.js';
 
 const queueEntry = (trackId, order) => ({ key: crypto.randomUUID(), trackId, order });
@@ -498,11 +498,12 @@ export class Player {
           });
         };
         setMetadata(new URL('./icons/icon-512.png', import.meta.url).href, 'image/png');
-        if (track.artwork instanceof Blob) {
+        void loadArtwork(track.id).then((blob) => {
+          if (!blob || this.sessionKey !== key) return;
           const reader = new FileReader();
-          reader.onload = () => setMetadata(reader.result, 'image/jpeg');
-          reader.readAsDataURL(track.artwork);
-        }
+          reader.onload = () => setMetadata(reader.result, blob.type);
+          reader.readAsDataURL(blob);
+        }).catch(() => { /* keep the app icon if the artwork cannot be loaded */ });
       }
     }
     media.playbackState = !track ? 'none' : this.playing ? 'playing' : 'paused';

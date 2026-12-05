@@ -2,21 +2,42 @@ import { PART_SIZE } from './wire.js';
 
 const dbName = `ivm:${new URL('.', import.meta.url).pathname}`;
 const activeImports = new Set();
+const artworkLoads = new Map();
 let database;
+
+const trackMetadata = ({ artwork, ...track }) => track;
 
 function openDatabase() {
   database ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open(dbName, 1);
+    const request = indexedDB.open(dbName, 2);
     request.onupgradeneeded = ({ oldVersion }) => {
       const db = request.result;
       if (oldVersion < 1) {
-        const tracks = db.createObjectStore('tracks', { keyPath: 'id' });
-        tracks.createIndex('identity', 'identity');
-        tracks.createIndex('state', 'state');
         db.createObjectStore('parts', { keyPath: ['id', 'index'] });
         db.createObjectStore('playlists', { keyPath: 'id' });
         db.createObjectStore('state');
         db.createObjectStore('waveforms');
+      }
+      if (oldVersion < 2) {
+        // Retain the original Blob in place until its bytes have been saved.
+        const legacy = oldVersion === 1 ? request.transaction.objectStore('tracks') :
+          db.createObjectStore('legacyTracks', { keyPath: 'id' });
+        if (oldVersion === 1) legacy.name = 'legacyTracks';
+        const tracks = db.createObjectStore('tracks', { keyPath: 'id' });
+        tracks.createIndex('identity', 'identity');
+        tracks.createIndex('state', 'state');
+        db.createObjectStore('artwork');
+        if (oldVersion === 1) {
+          const entries = legacy.openCursor();
+          entries.onsuccess = () => {
+            const cursor = entries.result;
+            if (!cursor) return;
+            const entry = cursor.value;
+            tracks.add(trackMetadata(entry));
+            if (!entry.artwork) cursor.delete();
+            cursor.continue();
+          };
+        }
       }
     };
     request.onsuccess = () => {
@@ -75,6 +96,51 @@ export async function loadTrack(id) {
   return { track, blob };
 }
 
+async function artworkData(blob) {
+  return { bytes: await blob.arrayBuffer(), type: blob.type };
+}
+
+async function readArtwork(id) {
+  const db = await openDatabase();
+  const tx = db.transaction(['artwork', 'legacyTracks']);
+  const [saved, legacy] = await Promise.all([
+    read(tx.objectStore('artwork').get(id)), read(tx.objectStore('legacyTracks').get(id)),
+  ]);
+  if (saved || !legacy) return saved;
+
+  const data = await artworkData(legacy.artwork);
+  let migrated = false;
+  await write(['artwork', 'legacyTracks'], (tx) => {
+    const originals = tx.objectStore('legacyTracks');
+    const request = originals.getKey(id);
+    request.onsuccess = () => {
+      // Deletion or a migration in another tab may have finished while reading the Blob.
+      if (request.result === undefined) return;
+      tx.objectStore('artwork').put(data, id);
+      originals.delete(id);
+      migrated = true;
+    };
+  });
+  return migrated ? data : readValue('artwork', id);
+}
+
+export function loadArtwork(id) {
+  if (!artworkLoads.has(id)) {
+    const pending = readArtwork(id).then((data) => data && new Blob([data.bytes], { type: data.type }));
+    artworkLoads.set(id, pending.finally(() => artworkLoads.delete(id)));
+  }
+  return artworkLoads.get(id);
+}
+
+export async function migrateArtwork(log) {
+  const db = await openDatabase();
+  const ids = await read(db.transaction('legacyTracks').objectStore('legacyTracks').getAllKeys());
+  for (const id of ids) {
+    try { await loadArtwork(id); }
+    catch (error) { log(errorMessage(error)); }
+  }
+}
+
 function patch(store, id, apply, abort) {
   const request = store.get(id);
   request.onsuccess = () => {
@@ -84,7 +150,8 @@ function patch(store, id, apply, abort) {
 }
 
 export function updateTrack(id, changes) {
-  return write('tracks', (tx, abort) => patch(tx.objectStore('tracks'), id, (track) => ({ ...track, ...changes }), abort));
+  return write('tracks', (tx, abort) => patch(tx.objectStore('tracks'), id,
+    (track) => ({ ...track, ...trackMetadata(changes) }), abort));
 }
 
 export const artistName = (track) => track?.artist || '不明なアーティスト';
@@ -111,11 +178,13 @@ export async function renameArtist(from, to, confirmedCount) {
 
 export function deleteTracks(ids) {
   const removed = new Set(ids);
-  return write(['tracks', 'parts', 'waveforms', 'playlists'], (tx) => {
+  return write(['tracks', 'parts', 'waveforms', 'playlists', 'artwork', 'legacyTracks'], (tx) => {
     for (const id of removed) {
       tx.objectStore('tracks').delete(id);
       tx.objectStore('parts').delete(partRange(id));
       tx.objectStore('waveforms').delete(id);
+      tx.objectStore('artwork').delete(id);
+      tx.objectStore('legacyTracks').delete(id);
     }
     const request = tx.objectStore('playlists').openCursor();
     request.onsuccess = () => {
@@ -203,7 +272,8 @@ export async function beginImport(metadata, { allowDuplicate, signal, jobId } = 
     }
     signal?.throwIfAborted();
     if (!track) {
-      track = { ...metadata, identity, jobId, id: crypto.randomUUID(), state: 'writing', savedBytes: 0, cut: { start: 0, end: null, ranges: [] } };
+      track = { ...trackMetadata(metadata), identity, jobId, id: crypto.randomUUID(), state: 'writing', savedBytes: 0,
+        cut: { start: 0, end: null, ranges: [] } };
       await write('tracks', (tx) => tx.objectStore('tracks').add(track));
     }
     return writer(track, release);
@@ -238,10 +308,12 @@ function writer(track, close) {
     },
     async finish(artwork, jobId = track.jobId, waveform) {
       if (offset !== size) throw new Error('音声データが途中で途切れました。');
+      const cover = artwork && await artworkData(artwork);
       await commit((tracks, tx, entry) => {
-        tracks.put({ ...entry, artwork, jobId, state: 'ready', addedAt: Date.now() });
+        tracks.put({ ...entry, jobId, state: 'ready', addedAt: Date.now() });
+        if (cover) tx.objectStore('artwork').put(cover, id);
         if (waveform) tx.objectStore('waveforms').put(waveform, id);
-      }, ['tracks', 'waveforms']);
+      }, ['tracks', 'waveforms', 'artwork']);
       close();
     },
   };
