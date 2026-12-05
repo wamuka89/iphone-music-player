@@ -37,6 +37,8 @@ let resultSelection = new Set();
 let folderEntries = null;
 let folderSelection = new Set();
 let folderLoading = false;
+let folderReceiving = false;
+const folderOpen = new Map();
 let connected;
 let registered;
 let replaced;
@@ -826,15 +828,35 @@ async function loadFolder({ announce = false } = {}) {
   }
 }
 
+// The station copies each requested file before it answers, so large requests go in small batches.
+const receiveBatch = 20;
+
 async function receiveFolder(entries) {
-  if (!entries.length) return;
-  const queued = await client.request('receive', { ids: entries.map((entry) => entry.id) });
-  for (const job of queued) if (!jobs.some((item) => item.id === job.id)) jobs.push(job);
-  for (const entry of entries) folderSelection.delete(entry.id);
-  $('folder-status').textContent = queued.length ? `${queued.length}曲をパソコンに依頼しました。取得状況に進み具合が出ます。` : '選んだ曲はすでに依頼済みです。';
-  renderJobs();
-  renderFolder();
+  if (!entries.length || folderReceiving) return;
+  folderReceiving = true;
+  let count = 0;
+  try {
+    renderFolder();
+    for (let start = 0; start < entries.length; start += receiveBatch) {
+      const batch = entries.slice(start, start + receiveBatch);
+      if (entries.length > receiveBatch) $('folder-status').textContent = `パソコンに依頼しています（${start}/${entries.length}曲）…`;
+      const queued = await client.request('receive', { ids: batch.map((entry) => entry.id) });
+      for (const job of queued) if (!jobs.some((item) => item.id === job.id)) jobs.push(job);
+      for (const entry of batch) folderSelection.delete(entry.id);
+      count += queued.length;
+      renderJobs();
+    }
+    $('folder-status').textContent = count ? `${count}曲をパソコンに依頼しました。取得状況に進み具合が出ます。` : '選んだ曲はすでに依頼済みです。';
+  } catch (error) {
+    $('folder-status').textContent = count ? `${count}曲を依頼した後に中断しました。${error.message}` : error.message;
+    throw error;
+  } finally {
+    folderReceiving = false;
+    renderFolder();
+  }
 }
+
+const folderLabel = (folder) => folder ? folder.split('/').join(' / ') : 'フォルダ直下';
 
 function renderFolder() {
   const list = $('folder-files');
@@ -845,16 +867,33 @@ function renderFolder() {
   const busy = new Set(jobs.filter((job) => job.status !== 'sent' && job.folderFileId).map((job) => job.folderFileId));
   const state = (entry) => busy.has(entry.id) ? '依頼済み' : saved.has(entry.name) ? '受け取り済み' : entry.sent ? '送信済み' : '';
   const available = folderEntries.filter((entry) => !state(entry));
-  const key = JSON.stringify([folderEntries.map((entry) => [entry.id, state(entry)]), [...folderSelection]]);
+  const groups = new Map();
+  for (const entry of folderEntries) {
+    if (!groups.has(entry.folder)) groups.set(entry.folder, []);
+    groups.get(entry.folder).push(entry);
+  }
+  // With a few folders every list is open; a whole library starts folded and only opened folders build their rows.
+  const isOpen = (folder) => folderOpen.get(folder) ?? groups.size <= 3;
+  const key = JSON.stringify([folderEntries.map((entry) => [entry.id, state(entry)]), [...folderSelection],
+    [...groups.keys()].filter(isOpen), folderReceiving]);
   if (list.dataset.files !== key || !list.children.length) {
     list.dataset.files = key;
-    const groups = new Map();
-    for (const entry of folderEntries) {
-      if (!groups.has(entry.folder)) groups.set(entry.folder, []);
-      groups.get(entry.folder).push(entry);
-    }
     list.replaceChildren(...Array.from(groups, ([folder, files]) => {
-      const group = el('div', '', 'folder-group');
+      const group = el('details', '', 'folder-group');
+      const waiting = files.filter((entry) => !state(entry));
+      const summary = el('summary');
+      summary.append(el('span', folderLabel(folder), 'folder-name'),
+        el('span', waiting.length ? `${files.length}曲・未受け取り${waiting.length}曲` : `${files.length}曲`, 'trailing'));
+      group.append(summary);
+      group.open = isOpen(folder);
+      group.ontoggle = () => {
+        if (group.open === isOpen(folder)) return;
+        folderOpen.set(folder, group.open);
+        renderFolder();
+      };
+      if (!group.open) return group;
+      const take = button(`このフォルダを受け取る（${waiting.length}曲）`, () => receiveFolder(waiting), 'action');
+      take.disabled = !waiting.length || folderReceiving;
       const rows = el('ul', '', 'group');
       rows.append(...files.map((entry) => {
         const row = el('li', '', 'row result-row');
@@ -870,19 +909,20 @@ function renderFolder() {
         label.append(input, details);
         const add = button('', () => receiveFolder([entry]), 'icon-button');
         add.setAttribute('aria-label', `${entry.name}を受け取る`);
+        add.disabled = folderReceiving;
         add.append(icon('plus'));
         row.append(label, add);
         return row;
       }));
-      group.append(el('h3', folder || 'フォルダ直下'), rows);
+      group.append(take, rows);
       return group;
     }));
   }
   const selection = folderEntries.filter((entry) => folderSelection.has(entry.id) && state(entry) !== '依頼済み');
   const addSelected = button(`選択した${selection.length}曲を受け取る`, () => receiveFolder(selection), 'primary');
-  addSelected.disabled = !selection.length;
+  addSelected.disabled = !selection.length || folderReceiving;
   const all = button(`すべて受け取る（未受け取り${available.length}曲）`, () => receiveFolder(available), 'action');
-  all.disabled = !available.length;
+  all.disabled = !available.length || folderReceiving;
   tools.replaceChildren(addSelected, all);
 }
 

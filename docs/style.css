@@ -88,7 +88,18 @@ h2 { color: var(--muted); font-size: .83rem; font-weight: 650; }
 .section { margin: 20px 0 24px; }
 .section > h2 { padding-inline: 10px; margin-bottom: 7px; }
 #folder-tools > .toolbar { justify-content: space-between; padding-inline: 10px; }
-.folder-group h3 { color: var(--muted); font-size: .78rem; font-weight: 600; margin: 12px 10px 5px; }
+.folder-group { margin-top: 6px; }
+.folder-group > summary {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px;
+  color: var(--muted); font-size: .82rem; font-weight: 600; cursor: pointer;
+}
+.folder-group > summary { list-style: none; }
+.folder-group > summary::-webkit-details-marker { display: none; }
+.folder-group > summary::before { content: '›'; flex: none; width: 1em; text-align: center; font-size: 1.1rem; transition: transform .15s; }
+.folder-group[open] > summary::before { transform: rotate(90deg); }
+.folder-group > summary .folder-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.folder-group > summary .trailing { flex: none; font-weight: 500; }
+.folder-group > .action { margin: 0 0 8px 10px; }
 .group { border-radius: 13px; background: var(--surface); list-style: none; padding: 0; }
 ul.group:empty { display: none; }
 .group > li + li, .group > .row + .row { border-top: 1px solid var(--line); }
