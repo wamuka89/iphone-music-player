@@ -34,6 +34,9 @@ let pendingSeek = false;
 let jobs = [];
 let results = null;
 let resultSelection = new Set();
+let folderEntries = null;
+let folderSelection = new Set();
+let folderLoading = false;
 let connected;
 let registered;
 let replaced;
@@ -164,11 +167,14 @@ const editor = new CutEditor($('cut-view'), {
 });
 const client = new StationClient({
   state(update) {
+    const wasConnected = connected;
     ({ registered, connected, replaced, message: connectionMessage } = update);
     if (!connected) transfers.clear();
     renderConnection();
     renderJobs();
     renderResults();
+    if (connected && !wasConnected) void loadFolder();
+    else if (!connected) renderFolder();
   },
   queue(value, interval) {
     if (Array.isArray(value)) jobs = value;
@@ -179,6 +185,7 @@ const client = new StationClient({
     }
     renderJobs();
     renderResults();
+    renderFolder();
   },
   transfer(value) {
     if (value.percent == null) transfers.delete(value.id);
@@ -218,6 +225,7 @@ async function refreshLibrary() {
   renderLibrary();
   renderPending();
   renderResults();
+  renderFolder();
   renderPlayer();
   player.syncSession();
   if (activeView === 'settings') void capacity();
@@ -680,6 +688,7 @@ function renderTime(position, duration, raw) {
 function renderConnection() {
   $('pair-form').hidden = !!registered;
   $('youtube-tools').hidden = !registered;
+  $('folder-tools').hidden = !registered;
   $('connection').textContent = connectionMessage || (registered ? 'パソコンに接続中…' : 'iPhoneステーションを登録してください。');
   $('connection').dataset.connected = String(!!connected);
   $('station-reconnect').hidden = !replaced;
@@ -793,6 +802,91 @@ function renderResults() {
   all.disabled = !connected;
   tools.append(addSelected, all);
 }
+
+function sizeText(value) {
+  return value >= 1024 ** 2 ? `${(value / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(value / 1024))} KB`;
+}
+
+async function loadFolder({ announce = false } = {}) {
+  if (!connected || folderLoading) return;
+  folderLoading = true;
+  if (announce) $('folder-status').textContent = '一覧を読み込んでいます…';
+  renderFolder();
+  try {
+    folderEntries = await client.request('list');
+    const ids = new Set(folderEntries.map((entry) => entry.id));
+    for (const id of folderSelection) if (!ids.has(id)) folderSelection.delete(id);
+    $('folder-status').textContent = folderEntries.length ? '' : '音楽フォルダに受け取れる曲はありません。';
+  } catch (error) {
+    $('folder-status').textContent = error.message;
+    log(error.message);
+  } finally {
+    folderLoading = false;
+    renderFolder();
+  }
+}
+
+async function receiveFolder(entries) {
+  if (!entries.length) return;
+  const queued = await client.request('receive', { ids: entries.map((entry) => entry.id) });
+  for (const job of queued) if (!jobs.some((item) => item.id === job.id)) jobs.push(job);
+  for (const entry of entries) folderSelection.delete(entry.id);
+  $('folder-status').textContent = queued.length ? `${queued.length}曲をパソコンに依頼しました。取得状況に進み具合が出ます。` : '選んだ曲はすでに依頼済みです。';
+  renderJobs();
+  renderFolder();
+}
+
+function renderFolder() {
+  const list = $('folder-files');
+  const tools = $('folder-actions');
+  $('folder-refresh').disabled = !connected || folderLoading;
+  if (!connected || !folderEntries) { list.replaceChildren(); tools.replaceChildren(); return; }
+  const saved = new Set(tracks.map((track) => track.originalName).filter(Boolean));
+  const busy = new Set(jobs.filter((job) => job.status !== 'sent' && job.folderFileId).map((job) => job.folderFileId));
+  const state = (entry) => busy.has(entry.id) ? '依頼済み' : saved.has(entry.name) ? '受け取り済み' : entry.sent ? '送信済み' : '';
+  const available = folderEntries.filter((entry) => !state(entry));
+  const key = JSON.stringify([folderEntries.map((entry) => [entry.id, state(entry)]), [...folderSelection]]);
+  if (list.dataset.files !== key || !list.children.length) {
+    list.dataset.files = key;
+    const groups = new Map();
+    for (const entry of folderEntries) {
+      if (!groups.has(entry.folder)) groups.set(entry.folder, []);
+      groups.get(entry.folder).push(entry);
+    }
+    list.replaceChildren(...Array.from(groups, ([folder, files]) => {
+      const group = el('div', '', 'folder-group');
+      const rows = el('ul', '', 'group');
+      rows.append(...files.map((entry) => {
+        const row = el('li', '', 'row result-row');
+        const status = state(entry);
+        const details = rowLabel(entry.name, [sizeText(entry.size), status].filter(Boolean).join(' · '));
+        if (status === '依頼済み') {
+          row.append(details);
+          return row;
+        }
+        const label = el('label', '', 'row check');
+        const input = Object.assign(el('input'), { type: 'checkbox', checked: folderSelection.has(entry.id) });
+        input.onchange = () => { if (input.checked) folderSelection.add(entry.id); else folderSelection.delete(entry.id); renderFolder(); };
+        label.append(input, details);
+        const add = button('', () => receiveFolder([entry]), 'icon-button');
+        add.setAttribute('aria-label', `${entry.name}を受け取る`);
+        add.append(icon('plus'));
+        row.append(label, add);
+        return row;
+      }));
+      group.append(el('h3', folder || 'フォルダ直下'), rows);
+      return group;
+    }));
+  }
+  const selection = folderEntries.filter((entry) => folderSelection.has(entry.id) && state(entry) !== '依頼済み');
+  const addSelected = button(`選択した${selection.length}曲を受け取る`, () => receiveFolder(selection), 'primary');
+  addSelected.disabled = !selection.length;
+  const all = button(`すべて受け取る（未受け取り${available.length}曲）`, () => receiveFolder(available), 'action');
+  all.disabled = !available.length;
+  tools.replaceChildren(addSelected, all);
+}
+
+$('folder-refresh').onclick = () => void loadFolder({ announce: true });
 
 function renderJobs() {
   const rows = [...jobs].reverse().map((job) => {

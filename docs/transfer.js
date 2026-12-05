@@ -328,10 +328,11 @@ export class StationClient {
       clearTimeout(this.timer);
       this.retryDelay = 2000;
       this.ready = true;
-      this.publish('パソコンに接続中');
-      this.log('iPhoneステーションに接続しました。');
+      // Announce the connection only after the station has been told we are ready; requests sent earlier close the link.
       await wire.send({ kind: 'ready' });
       if (this.wire !== wire) return;
+      this.publish('パソコンに接続中');
+      this.log('iPhoneステーションに接続しました。');
       this.heartbeat = setInterval(() => {
         if (Date.now() - this.lastPacket > 16_000) { this.stop(OFFLINE, true); return; }
         wire.send({ kind: 'ping' }).catch((error) => wire.close(error));
