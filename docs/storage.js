@@ -87,6 +87,28 @@ export function updateTrack(id, changes) {
   return write('tracks', (tx, abort) => patch(tx.objectStore('tracks'), id, (track) => ({ ...track, ...changes }), abort));
 }
 
+export const artistName = (track) => track?.artist || '不明なアーティスト';
+
+export async function renameArtist(from, to, confirmedCount) {
+  let result;
+  await write('tracks', (tx) => {
+    const store = tx.objectStore('tracks');
+    const request = store.index('state').getAll('ready');
+    request.onsuccess = () => {
+      const source = request.result.filter((track) => artistName(track) === from);
+      const count = source.length;
+      // Check the destination and count again if the library changed during confirmation.
+      const needsConfirmation = count > 0 && count !== confirmedCount &&
+        request.result.some((track) => artistName(track) === to);
+      result = { count, needsConfirmation };
+      if (!needsConfirmation) {
+        for (const track of source) store.put({ ...track, artist: to });
+      }
+    };
+  });
+  return result;
+}
+
 export function deleteTracks(ids) {
   const removed = new Set(ids);
   return write(['tracks', 'parts', 'waveforms', 'playlists'], (tx) => {

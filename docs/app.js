@@ -41,6 +41,8 @@ let connectionMessage = '';
 let gap = '10-20';
 let resultRequest = 0;
 let reportTimer;
+let playbackStatusTimer;
+let renamingArtist = false;
 let localAwake = 0;
 let choosingFiles = false;
 let receiveAwake = false;
@@ -48,9 +50,10 @@ const selected = new Set();
 const transfers = new Map();
 const covers = new Map();
 const debug = [];
-const artistName = (track) => track?.artist || '不明なアーティスト';
+const { artistName } = storage;
 const titleSort = (a, b) => compare(a.title, b.title);
 const artistSort = (a, b) => compare(artistName(a), artistName(b)) || titleSort(a, b);
+const repeatLabels = { off: 'オフ', all: '全曲', one: '1曲' };
 const actionConfirm = [['yes', '削除'], ['', 'キャンセル']];
 const gapLabels = { '0': '間隔なし', '10-20': '10〜20秒', '20-40': '20〜40秒', '60-120': '60〜120秒' };
 
@@ -105,6 +108,12 @@ function report(error) {
   $('app-error').hidden = false;
   clearTimeout(reportTimer);
   reportTimer = setTimeout(() => { $('app-error').hidden = true; }, 7000);
+}
+
+function showPlaybackStatus(message) {
+  $('playback-status').textContent = message;
+  clearTimeout(playbackStatusTimer);
+  playbackStatusTimer = setTimeout(() => { $('playback-status').textContent = ''; }, 1600);
 }
 
 const awake = new ScreenAwake($('wake-video'), log);
@@ -322,12 +331,14 @@ function renderLibrary() {
   actions.replaceChildren();
   tools.replaceChildren();
   if (activeView === 'library' && (view === 'artists' || view === 'songs')) {
-    const shuffleAll = button('全曲シャッフル', () => {
+    const playLibrary = (shuffle, repeat) => {
       const ids = [...tracks].sort(artistSort).map((track) => track.id);
-      return player.queue(ids, 0, true);
-    }, 'primary');
-    shuffleAll.disabled = !tracks.length;
-    tools.append(shuffleAll);
+      return player.queue(ids, 0, shuffle, repeat);
+    };
+    const shuffleAll = button('全曲シャッフル', () => playLibrary(true), 'primary');
+    const repeatAll = button('全曲リピート', () => playLibrary(false, 'all'), 'action');
+    shuffleAll.disabled = repeatAll.disabled = !tracks.length;
+    tools.append(shuffleAll, repeatAll);
   }
   let rows = [];
   if (view === 'artists') {
@@ -354,6 +365,10 @@ function renderLibrary() {
       const shuffle = button('シャッフル', () => player.queue(ids, 0, true), 'action');
       playAll.disabled = shuffle.disabled = !ids.length;
       tools.append(playAll, shuffle);
+      if (isArtist && ids.length) {
+        const artist = activeRecord;
+        actions.append(button('名前を変更', () => renameArtist(artist)));
+      }
     } else {
       const select = el('select');
       select.setAttribute('aria-label', '曲の並び順');
@@ -551,6 +566,32 @@ async function editTrack(track) {
   await refreshLibrary();
 }
 
+async function renameArtist(artist) {
+  if (renamingArtist) return;
+  renamingArtist = true;
+  try {
+    const name = await askName('アーティスト名を変更', artist);
+    if (!name || name === artist) return;
+
+    let result = await storage.renameArtist(artist, name);
+    while (result.needsConfirmation) {
+      const { count } = result;
+      const answer = await ask({ title: 'アーティストをまとめる', text: `${name}にまとめます（${count}曲）`,
+        choices: [['merge', 'まとめる'], ['', 'キャンセル']] });
+      if (!answer) return;
+      result = await storage.renameArtist(artist, name, count);
+    }
+    if (!result.count) throw new Error('変更するアーティストの曲が見つかりません。');
+
+    const currentRoute = parseRoute();
+    if (currentRoute.view === 'artist' && currentRoute.id === artist) {
+      history.replaceState(history.state, '', '#artist/' + encodeURIComponent(name));
+      activeRecord = name;
+    }
+    await refreshLibrary();
+  } finally { renamingArtist = false; }
+}
+
 async function removeTracks(ids) {
   const answer = await ask({ title: 'ライブラリから削除', text: `${ids.length}曲を削除します。プレイリストからも除外されます。`, choices: actionConfirm });
   if (!answer) return;
@@ -576,7 +617,7 @@ function renderPlayer() {
       control.setAttribute('aria-label', active ? '停止' : '再生');
     }
   }
-  const key = [track.id, track.title, track.artist].join('|');
+  const key = JSON.stringify([track.id, track.title, track.artist]);
   if (playingKey !== key) {
     playingKey = key;
     $('mini-art').replaceChildren(artwork(track));
@@ -586,7 +627,8 @@ function renderPlayer() {
   }
   $('shuffle').setAttribute('aria-pressed', String(player.shuffle));
   $('repeat').setAttribute('aria-pressed', String(player.repeat !== 'off'));
-  $('repeat').setAttribute('aria-label', `リピート（${{ off: 'オフ', all: '全体', one: '1曲' }[player.repeat]}）`);
+  $('shuffle-state').textContent = `シャッフル：${player.shuffle ? 'オン' : 'オフ'}`;
+  $('repeat-state').textContent = `リピート：${repeatLabels[player.repeat]}`;
   $('repeat-one').hidden = player.repeat !== 'one';
   if (activeView === 'player') renderPlayQueue();
 }
@@ -594,7 +636,10 @@ function renderPlayer() {
 function renderPlayQueue() {
   const upcoming = player.entries.slice(player.index + 1);
   const list = $('play-queue');
-  const key = upcoming.map((entry) => entry.key + ':' + byId.get(entry.trackId)?.title).join('|');
+  const key = JSON.stringify(upcoming.map((entry) => {
+    const track = byId.get(entry.trackId);
+    return [entry.key, track?.title, track?.artist];
+  }));
   if (list.dataset.entries === key) return;
   list.dataset.entries = key;
   $('queue-empty').hidden = !!upcoming.length;
@@ -873,8 +918,8 @@ $('mini-open').onclick = () => openDetail('player');
 for (const id of ['mini-toggle', 'play-toggle']) $(id).onclick = () => player.toggle();
 for (const id of ['mini-next', 'next']) $(id).onclick = () => player.next();
 $('previous').onclick = () => player.previous();
-$('shuffle').onclick = () => player.toggleShuffle();
-$('repeat').onclick = () => player.cycleRepeat();
+$('shuffle').onclick = () => { player.toggleShuffle(); showPlaybackStatus($('shuffle-state').textContent); };
+$('repeat').onclick = () => { player.cycleRepeat(); showPlaybackStatus($('repeat-state').textContent); };
 $('seek').oninput = () => { pendingSeek = true; $('played-time').textContent = formatTime($('seek').value); };
 $('seek').onchange = () => { pendingSeek = false; player.seek($('seek').value); };
 for (const id of ['player', 'cut']) {
@@ -885,7 +930,7 @@ window.addEventListener('popstate', () => { void route().catch(report); });
 navigator.storage?.persist?.().catch((error) => log(error.message));
 watchForUpdates(() => (
   player.playing || player.loading || activeView === 'cut' ||
-  choosingFiles || localAwake > 0 || client.receiving || storage.hasActiveImports() || client.pairing
+  choosingFiles || localAwake > 0 || client.receiving || storage.hasActiveImports() || client.pairing || renamingArtist
 ), log);
 
 async function init() {

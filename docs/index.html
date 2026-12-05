@@ -28,6 +28,7 @@
     <symbol id="icon-previous" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M20 5.5a1 1 0 0 0-1.5-.8L8 12l10.5 7.3a1 1 0 0 0 1.5-.8z"/><path stroke-width="2.8" d="M6 6v12"/></symbol>
     <symbol id="icon-shuffle" viewBox="0 0 24 24"><path d="M3 6h2c5 0 6 12 11 12h4m-3-3 3 3-3 3M3 18h2c2 0 3-2 4-4m4-4c1-2 2-4 4-4h3m-3-3 3 3-3 3"/></symbol>
     <symbol id="icon-repeat" viewBox="0 0 24 24"><path d="M18 3l3 3-3 3m3-3H7a4 4 0 0 0-4 4v1m3 10-3-3 3-3m-3 3h14a4 4 0 0 0 4-4v-1"/></symbol>
+    <symbol id="icon-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
     <symbol id="icon-drag" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   </svg>
@@ -107,11 +108,13 @@
       <input type="range" id="seek" min="0" max="0" value="0" step="0.01" aria-label="再生位置">
       <div class="time-digits"><span id="played-time">0:00</span><span id="remaining-time">−0:00</span></div>
       <div class="transport">
-        <button id="shuffle" class="icon-button" type="button" aria-label="シャッフル"><svg aria-hidden="true"><use href="#icon-shuffle"/></svg></button>
+        <button id="shuffle" class="icon-button" type="button" aria-labelledby="shuffle-state"><svg aria-hidden="true"><use href="#icon-shuffle"/></svg></button>
         <button id="previous" class="icon-button" type="button" aria-label="前へ"><svg aria-hidden="true"><use href="#icon-previous"/></svg></button>
         <button id="play-toggle" class="icon-button play-toggle" type="button" aria-label="再生"></button>
         <button id="next" class="icon-button" type="button" aria-label="次へ"><svg aria-hidden="true"><use href="#icon-next"/></svg></button>
-        <button id="repeat" class="icon-button" type="button" aria-label="リピート"><svg aria-hidden="true"><use href="#icon-repeat"/></svg><span id="repeat-one" hidden>1</span></button>
+        <button id="repeat" class="icon-button" type="button" aria-labelledby="repeat-state"><svg aria-hidden="true"><use href="#icon-repeat"/></svg><span id="repeat-one" aria-hidden="true" hidden>1</span></button>
+        <small id="shuffle-state">シャッフル：オフ</small>
+        <small id="repeat-state">リピート：オフ</small>
       </div>
       <section class="section">
         <h2>再生待ち</h2>
@@ -164,7 +167,10 @@
   </main>
   <div id="bottom-bar" hidden>
     <div id="mini-player" class="mini-player" hidden>
-      <button id="mini-open" class="row" type="button"><span id="mini-art"></span><span><strong id="mini-title"></strong><small id="mini-artist"></small></span></button>
+      <button id="mini-open" class="row" type="button" aria-label="再生画面を開く" aria-describedby="mini-title mini-artist">
+        <span id="mini-art"></span><span class="mini-label"><strong id="mini-title"></strong><small id="mini-artist"></small></span>
+        <svg class="mini-chevron" aria-hidden="true"><use href="#icon-up"/></svg>
+      </button>
       <button id="mini-toggle" class="icon-button" type="button" aria-label="再生"></button>
       <button id="mini-next" class="icon-button" type="button" aria-label="次へ"><svg aria-hidden="true"><use href="#icon-next"/></svg></button>
     </div>
@@ -174,6 +180,7 @@
       <a href="#settings"><svg aria-hidden="true"><use href="#icon-settings"/></svg>設定</a>
     </nav>
   </div>
+  <p id="playback-status" class="playback-status" role="status"></p>
   <dialog id="dialog" aria-labelledby="dialog-title" aria-describedby="dialog-description">
     <form method="dialog"><h2 id="dialog-title"></h2><p id="dialog-description" hidden></p><div id="dialog-field"></div><div id="dialog-actions"></div></form>
   </dialog>

@@ -1,4 +1,4 @@
-const cacheName = 'ivm-v4';
+const cacheName = 'ivm-v5';
 const scope = self.registration.scope;
 const index = new URL('./index.html', scope).href;
 const assets = new Set([

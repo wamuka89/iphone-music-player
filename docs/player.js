@@ -106,11 +106,12 @@ export class Player {
     }).catch(this.error);
   }
 
-  queue(ids, selected = 0, shuffle = false) {
+  queue(ids, selected = 0, shuffle = false, repeat = this.repeat) {
     this.preview = null;
     this.entries = ids.map((id, index) => queueEntry(id, index));
     this.order = this.entries.length;
     this.shuffle = shuffle;
+    this.repeat = repeat;
     if (shuffle) this.entries = shuffled(this.entries);
     this.index = shuffle ? 0 : selected;
     return this.load(true, 0, true);
