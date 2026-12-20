@@ -691,16 +691,17 @@ function renderConnection() {
   $('pair-form').hidden = !!registered;
   $('youtube-tools').hidden = !registered;
   $('folder-tools').hidden = !registered;
-  $('connection').textContent = connectionMessage || (registered ? 'パソコンに接続中…' : 'iPhoneステーションを登録してください。');
+  $('connection').textContent = connectionMessage || (registered ? 'パソコンに接続中…' : 'PC転送を登録してください。');
   $('connection').dataset.connected = String(!!connected);
   $('station-reconnect').hidden = !replaced;
   for (const control of document.querySelectorAll('#youtube-tools form button')) control.disabled = !connected;
   $('station-gap').disabled = !connected;
   const setting = $('registered');
-  setting.replaceChildren(el('span', registered?.name || 'パソコンは未登録です。'));
+  const displayName = registered?.name === 'iPhoneステーション' ? 'PC転送' : registered?.name;
+  setting.replaceChildren(el('span', displayName || 'パソコンは未登録です。'));
   if (registered) {
     setting.append(button('解除', async () => {
-      const value = await ask({ title: 'パソコンの登録を解除', text: '再び接続するには、ステーションの番号で登録してください。',
+      const value = await ask({ title: 'パソコンの登録を解除', text: '再び接続するには、PC転送の番号で登録してください。',
         choices: [['forget', '解除'], ['', 'キャンセル']] });
       if (!value) return;
       results = null;

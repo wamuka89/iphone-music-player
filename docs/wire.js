@@ -24,11 +24,11 @@ export function connect(peer, id) {
 export const compatible = (connection) => connection.label === LABEL && connection.serialization === 'raw';
 
 export function peerError(error) {
-  if (error.type === 'peer-unavailable') return 'パソコンが見つかりません（ステーションが起動しているか確認）。';
+  if (error.type === 'peer-unavailable') return 'パソコンが見つかりません（PC転送が起動しているか確認）。';
   if (['network', 'socket-error', 'socket-closed', 'server-error'].includes(error.type)) {
     return '接続サービスにつながりません。インターネット接続を確認してください。';
   }
-  if (error.type === 'unavailable-id') return '別のステーション画面で待ち受け中です。';
+  if (error.type === 'unavailable-id') return '別のPC転送の画面で待ち受け中です。';
   return error.message || '端末間で接続できません。同じ Wi-Fi に接続しているか確認してください。';
 }
 

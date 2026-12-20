@@ -1,7 +1,7 @@
 import { Wire, createPeer, connect, peerError, PART_SIZE, CHUNK_SIZE, COVER_LIMIT, WAVEFORM_LIMIT, CONNECTION_TIMEOUT } from './wire.js';
 import { beginImport, errorMessage } from './storage.js';
 
-const OFFLINE = 'パソコンが見つかりません（ステーションが起動しているか確認）';
+const OFFLINE = 'パソコンが見つかりません（PC転送が起動しているか確認）';
 const REPLACED = 'この端末は別の画面で接続中です';
 const STATION_KEY = 'ivm:station:' + new URL('.', import.meta.url).pathname;
 
@@ -248,7 +248,7 @@ export class StationClient {
     peer.on('error', (error) => {
       if (this.peer !== peer) return;
       if (this.ready && !peer.destroyed) { this.log(peerError(error)); return; }
-      const message = pairing && error.type === 'peer-unavailable' ? 'その番号が見つかりません。ステーションの番号を確認してください。' : peerError(error);
+      const message = pairing && error.type === 'peer-unavailable' ? 'その番号が見つかりません。PC転送の番号を確認してください。' : peerError(error);
       this.stop(message, !pairing);
     });
     peer.on('disconnected', () => {
@@ -289,18 +289,18 @@ export class StationClient {
     if (this.pairing && message.kind === 'pair-waiting') {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.stop('登録番号の有効期限が切れました。'), Math.min(300_000, Math.max(1000, Number(message.remaining) || 0)));
-      this.publish('ステーションでこの端末の登録を許可してください。');
+      this.publish('PC転送でこの端末の登録を許可してください。');
       return;
     }
     if (this.pairing && message.kind === 'pair-denied') {
-      this.stop('ステーションで登録が拒否されました。');
+      this.stop('PC転送で登録が拒否されました。');
       return;
     }
     if (this.pairing && message.kind === 'paired') {
       if (!/^ivm-station-[A-Za-z0-9]{22}$/.test(message.id) || !/^[A-Za-z0-9_-]{43}$/.test(message.token)) {
         throw new Error('登録情報を確認できませんでした。');
       }
-      this.provisional = { id: message.id, token: message.token, name: String(message.name || 'iPhoneステーション').slice(0, 80) };
+      this.provisional = { id: message.id, token: message.token, name: String(message.name || 'PC転送').slice(0, 80) };
       sessionStorage.setItem(STATION_KEY + ':pending', JSON.stringify(this.provisional));
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.stop('パソコンの登録確認を受け取れませんでした。'), CONNECTION_TIMEOUT);
@@ -332,7 +332,7 @@ export class StationClient {
       await wire.send({ kind: 'ready' });
       if (this.wire !== wire) return;
       this.publish('パソコンに接続中');
-      this.log('iPhoneステーションに接続しました。');
+      this.log('PC転送に接続しました。');
       this.heartbeat = setInterval(() => {
         if (Date.now() - this.lastPacket > 16_000) { this.stop(OFFLINE, true); return; }
         wire.send({ kind: 'ping' }).catch((error) => wire.close(error));
