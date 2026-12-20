@@ -2,7 +2,7 @@ import * as storage from './storage.js';
 import { PART_SIZE } from './wire.js';
 import { ask, askName } from './dialog.js';
 import { ScreenAwake } from './wake-lock.js';
-import { StationClient } from './transfer.js';
+import { createStationClient } from './station-app.js';
 import { Player } from './player.js';
 import { watchForUpdates } from './app-update.js';
 import { CutEditor, readAudioDuration, waveformFor } from './editor.js';
@@ -167,7 +167,7 @@ const editor = new CutEditor($('cut-view'), {
     closeDetail('cut');
   },
 });
-const client = new StationClient({
+const client = createStationClient({
   state(update) {
     const wasConnected = connected;
     ({ registered, connected, replaced, message: connectionMessage } = update);
